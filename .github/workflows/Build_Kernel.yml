@@ -1,0 +1,282 @@
+name: Build Kernel
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipset:
+        description: "Add IPSet"
+        required: true
+        type: choice
+        options:
+          - 'On'
+          - 'Off'
+        default: 'Off'
+      UNICODE_BYPASS:
+        description: "Add Unicode zero-width bypass fix patch"
+        required: true
+        type: choice
+        options:
+          - 'On'
+          - 'Off'
+        default: 'Off'
+      ksun:
+        description: "Add KernelSU-Next (v1.1.1)"
+        required: true
+        type: choice
+        options:
+          - 'On'
+          - 'Off'
+        default: 'Off'
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-24.04
+    env:
+      FEIL: 'oneplus_ace2v_v'
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_HARDLINK: "true"
+      CCACHE_MAXSIZE: 8G
+
+    steps:
+      - name: "Maximize Build Space"
+        uses: easimon/maximize-build-space@master
+        with:
+          root-reserve-mb: 8192
+          temp-reserve-mb: 4096
+          remove-dotnet: 'true'
+          remove-android: 'true'
+          remove-haskell: 'true'
+          remove-codeql: 'true'
+
+      - name: "Checkout Builder"
+        uses: actions/checkout@v4
+
+      - name: "Setup Cache Env"
+        run: |
+          echo "Setting up device-isolated cache directory..."
+          echo "CCACHE_DIR=$HOME/.ccache_${{ env.FEIL }}_Kernel" >> $GITHUB_ENV
+          mkdir -p "$HOME/.ccache_${{ env.FEIL }}_Kernel"
+          echo "Cache directory set to: $HOME/.ccache_${{ env.FEIL }}_Kernel"
+
+      - name: "Configure Git"
+        run: |
+          echo "Configuring Git user info..."
+          git config --global user.name "root"
+          git config --global user.email "root@localhost"
+          sudo apt update
+
+      - name: "Cache & Install Dependencies"
+        uses: awalsh128/cache-apt-pkgs-action@v1
+        with:
+          packages: python3 git curl ccache libelf-dev build-essential flex bison libssl-dev libncurses-dev liblz4-tool zlib1g-dev libxml2-utils rsync unzip gawk dos2unix
+          execute_install_scripts: true
+
+      - name: "Restore ccache"
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ runner.os }}-${{ github.ref }}-${{ env.FEIL }}-Kernel
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ env.FEIL }}-Kernel
+            ccache-${{ runner.os }}-Kernel
+
+      - name: "Initialize ccache"
+        run: |
+          echo "Initializing ccache..."
+          INIT_FLAG="${{ env.CCACHE_DIR }}/.ccache_initialized"
+
+          if command -v ccache >/dev/null 2>&1; then
+            if [ ! -f "$INIT_FLAG" ]; then
+              mkdir -p "${{ env.CCACHE_DIR }}"
+              ccache -M ${{ env.CCACHE_MAXSIZE }}
+              touch "$INIT_FLAG"
+              echo "ccache initialized"
+            else
+              echo "ccache already exists, skipping initialization"
+            fi
+          else
+            echo "ccache command not found, skipping initialization"
+          fi
+          # Show cache statistics
+          ccache -s
+          echo "ccache initialization flow complete"
+
+      - name: "Clone Kernel Source"
+        run: |
+          echo "Initializing kernel workspace..."
+          mkdir kernel_workspace && cd kernel_workspace
+          chmod +x ../clone_kernel.sh
+          ../clone_kernel.sh
+          rm kernel_platform/common/android/abi_gki_protected_exports_* || echo "No protected exports!"
+          rm -rf kernel_platform/msm-kernel/android/abi_gki_protected_exports_* || echo "No protected exports!"
+          echo "Kernel setup complete"
+
+      - name: "Merge Oplus Config"
+        run: |
+          echo "Merging oplus6983 specific kernel config..."
+          realpath .
+          cd kernel_workspace/kernel_platform/common
+          realpath .
+          ls -al . .. ../..
+          # 1. Define file path variables
+          ROOT_DIR="$GITHUB_WORKSPACE/kernel_workspace/kernel_platform"
+          KERNEL_DIR="common"
+          DEFCONFIG="oplus6983_defconfig"
+          # 2. Call kernel's merge_config.sh script for three-way merge
+          KCONFIG_CONFIG="${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/${DEFCONFIG}" \
+          bash "${ROOT_DIR}/${KERNEL_DIR}/scripts/kconfig/merge_config.sh" \
+            -m -r \
+            "${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/gki_defconfig" \
+            "${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/mgk_64_k510_defconfig" \
+            "${ROOT_DIR}/${KERNEL_DIR}/kernel/configs/oplus6983.config"
+          echo "Merge complete, replacing default gki_defconfig with generated vendor config..."
+          # 3. Overwrite gki_defconfig with the merged high-integration config so subsequent gki_defconfig operations apply directly to oplus6983 config
+          cp "${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/${DEFCONFIG}" \
+             "${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/gki_defconfig"
+          # 4. Clean up temporary generated config file
+          rm -f "${ROOT_DIR}/${KERNEL_DIR}/arch/arm64/configs/${DEFCONFIG}"
+
+          echo "Vendor config replaced and applied successfully!"
+
+      - name: "Setup SecFix"
+        run: |
+          cd kernel_workspace/kernel_platform
+          echo "Applying patches..."
+          cd ./common
+          #echo "Applying CVE-2026-43499 rtmutex fix patch..."
+          #patch -p1 < "$GITHUB_WORKSPACE/security_patch/CVE-2026-64560-wrapper.linux-cleanup.h.diff" || exit 1
+          #patch -p1 < "$GITHUB_WORKSPACE/security_patch/CVE-2026-53163.diff" || exit 1
+          if [ "${{ github.event.inputs.UNICODE_BYPASS }}" = "On" ]; then
+            echo "Applying Unicode zero-width bypass fix patch..."
+            patch -p1 < "$GITHUB_WORKSPACE/security_patch/unicode_bypass_fix510.patch" || exit 1
+          fi
+          echo "All patches applied"
+
+      - name: "Setup KernelSU-Next"
+        if: ${{ github.event.inputs.ksun == 'On' }}
+        run: |
+          echo "Setting up KernelSU-Next v1.1.1..."
+          cd kernel_workspace/kernel_platform/common
+          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s v1.1.1
+          echo "Configuring KernelSU-Next kernel options..."
+          echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KPROBE_EVENTS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_KPROBE_HOOKS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU=y" >> ./arch/arm64/configs/gki_defconfig
+
+      - name: "Configure Kernel Options"
+        run: |
+          echo "Configuring kernel build options..."
+
+          cd kernel_workspace/kernel_platform/common
+          echo "tmpfs optimization"
+          echo "CONFIG_TMPFS_XATTR=y" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_TMPFS_POSIX_ACL=y" >>  ./arch/arm64/configs/gki_defconfig
+
+          echo "Enabling BBRv1 network algorithm..."
+          echo "CONFIG_TCP_CONG_ADVANCED=y" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_TCP_CONG_BBR=y" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_NET_SCH_FQ=y" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_TCP_CONG_BIC=n" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_TCP_CONG_WESTWOOD=n" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_TCP_CONG_HTCP=n" >>  ./arch/arm64/configs/gki_defconfig
+
+          echo "Fixing VHE virtualization support..."
+          sed -i 's/[[:space:]]*kvm-arm\.mode=protected//g'  ./arch/arm64/configs/gki_defconfig
+          echo "Completely disabling SELinux DEVELOP mode"
+          sed -i '/CONFIG_SECURITY_SELINUX_DEVELOP/d'  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_SECURITY_SELINUX_DEVELOP=n" >>  ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_SECURITY_DMESG_RESTRICT=y" >>  ./arch/arm64/configs/gki_defconfig
+          if [ "${{ github.event.inputs.ipset }}" == "On" ]; then
+            echo "Adding IPSet enhancements and related kernel configs..."
+            echo "CONFIG_IP_SET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_MAX=65534" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_BITMAP_IP=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_BITMAP_IPMAC=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_BITMAP_PORT=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_IP=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_IPMARK=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_IPPORT=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_IPPORTIP=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_IPPORTNET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_IPMAC=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_MAC=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_NETPORTNET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_NET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_NETNET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_NETPORT=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_HASH_NETIFACE=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_SET_LIST_SET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_NETFILTER_XT_SET=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_NETFILTER_XT_TARGET_LOG=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_NETFILTER_XT_MATCH_RECENT=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP6_NF_NAT=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP6_NF_TARGET_MASQUERADE=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_NET_ACT_CONNMARK=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP_NF_TARGET_TTL=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP6_NF_TARGET_HL=y" >>  ./arch/arm64/configs/gki_defconfig
+            echo "CONFIG_IP6_NF_MATCH_HL=y" >>  ./arch/arm64/configs/gki_defconfig
+          fi
+
+          echo "Configuring lto ..."
+          DEFCONFIG="./arch/arm64/configs/gki_defconfig"
+          sed -i 's/^CONFIG_LTO=n/CONFIG_LTO=y/' "$DEFCONFIG"
+          sed -i 's/^CONFIG_LTO_CLANG_FULL=y/CONFIG_LTO_CLANG_THIN=y/' "$DEFCONFIG"
+          sed -i 's/^CONFIG_LTO_CLANG_NONE=y/CONFIG_LTO_CLANG_THIN=y/' "$DEFCONFIG"
+          grep -q '^CONFIG_LTO_CLANG_THIN=y' "$DEFCONFIG" || echo 'CONFIG_LTO_CLANG_THIN=y' >> "$DEFCONFIG"
+          # Skip unnecessary installation of uapi standard headers to usr/include to save build time
+          echo "CONFIG_HEADERS_INSTALL=n" >>  ./arch/arm64/configs/gki_defconfig
+          echo "Remove check_defconfig"
+          sed -i 's/check_defconfig//' ./build.config.gki
+          echo "Kernel config updated"
+
+      - name: "Build Kernel"
+        run: |
+          echo "Starting kernel build..."
+          export PATH="$GITHUB_WORKSPACE/kernel_workspace/kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin:$PATH"
+          export PATH="/usr/lib/ccache:$PATH"
+          sudo apt install libelf-dev
+          cd kernel_workspace/kernel_platform/common
+          git add -A
+          git commit -m "auto-commit: remove dirty flag for build $RANDOM" || true
+          make -j$(nproc --all) LLVM_IAS=1 LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out gki_defconfig Image
+
+          ccache -s
+          echo "Kernel build complete"
+
+      - name: "Package Kernel"
+        run: |
+          echo "Preparing AnyKernel3 packaging environment..."
+          git clone https://github.com/1q23lyc45/AnyKernel3 --depth=1
+          rm -rf ./AnyKernel3/.git
+          mkdir -p kernel_workspace/kernel_platform/out/Final-Image-Find/
+          dir1=""
+          dir2=""
+          image_path=$(find "./kernel_workspace/kernel_platform/common/out/" -name "Image" | head -n 1)
+          if [ -n "$image_path" ]; then
+            dir1=$(dirname "$image_path")/
+            echo "Found Image file"
+          fi
+          if [ -n "$image_path" ] && [ -f "$image_path" ]; then
+            echo "Image file finally located at: $image_path"
+            cp "$image_path" ./AnyKernel3/Image
+            cp "$image_path" kernel_workspace/kernel_platform/out/Final-Image-Find/Image
+          fi
+
+      - name: "Set Artifact Name"
+        id: set_name
+        run: |
+          SUFFIX=""
+          if [ "${{ github.event.inputs.ksun }}" = "On" ]; then
+            SUFFIX="-KSUN"
+          fi
+          echo "ARTIFACT_NAME=Anykernel3_${{ env.FEIL }}${SUFFIX}" >> $GITHUB_OUTPUT
+
+      - name: "Upload AnyKernel3"
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.set_name.outputs.ARTIFACT_NAME }}
+          path: ./AnyKernel3/*
