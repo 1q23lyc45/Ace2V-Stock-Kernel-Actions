@@ -19,8 +19,8 @@ on:
           - 'On'
           - 'Off'
         default: 'Off'
-      ksun:
-        description: "Add KernelSU-Next (v1.1.1)"
+      sukisu:
+        description: "Add SukiSU"
         required: true
         type: choice
         options:
@@ -110,7 +110,6 @@ jobs:
           chmod +x ../clone_kernel.sh
           ../clone_kernel.sh
           rm kernel_platform/common/android/abi_gki_protected_exports_* || echo "No protected exports!"
-          rm -rf kernel_platform/msm-kernel/android/abi_gki_protected_exports_* || echo "No protected exports!"
           echo "Kernel setup complete"
 
       - name: "Merge Oplus Config"
@@ -154,17 +153,15 @@ jobs:
           fi
           echo "All patches applied"
 
-      - name: "Setup KernelSU-Next"
-        if: ${{ github.event.inputs.ksun == 'On' }}
+      - name: "Setup SukiSU-Ultra"
+        if: ${{ github.event.inputs.sukisu == 'On' }}
         run: |
-          echo "Setting up KernelSU-Next v1.1.1..."
+          echo "Setting up SukiSU..."
           cd kernel_workspace/kernel_platform/common
           curl -LSs "https://raw.githubusercontent.com/1q23lyc45/SukiSU-Ultra/main/kernel/setup.sh" | bash -s main
-          echo "Configuring KernelSU-Next kernel options..."
-          echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KPROBE_EVENTS=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_KPROBE_HOOKS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "Configuring SukiSU kernel options..."
           echo "CONFIG_KSU=y" >> ./arch/arm64/configs/gki_defconfig
+          #echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
 
       - name: "Configure Kernel Options"
         run: |
@@ -269,8 +266,8 @@ jobs:
         id: set_name
         run: |
           SUFFIX=""
-          if [ "${{ github.event.inputs.ksun }}" = "On" ]; then
-            SUFFIX="-KSUN"
+          if [ "${{ github.event.inputs.sukisu }}" = "On" ]; then
+            SUFFIX="-SukiSU"
           fi
           echo "ARTIFACT_NAME=Anykernel3_${{ env.FEIL }}${SUFFIX}" >> $GITHUB_OUTPUT
 
