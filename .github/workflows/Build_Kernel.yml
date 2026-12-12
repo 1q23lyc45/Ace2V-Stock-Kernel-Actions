@@ -159,7 +159,7 @@ jobs:
         run: |
           echo "Setting up KernelSU-Next v1.1.1..."
           cd kernel_workspace/kernel_platform/common
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s v1.1.1
+          curl -LSs "https://raw.githubusercontent.com/1q23lyc45/SukiSU-Ultra/main/kernel/setup.sh" | bash -s main
           echo "Configuring KernelSU-Next kernel options..."
           echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
           echo "CONFIG_KPROBE_EVENTS=y" >> ./arch/arm64/configs/gki_defconfig
@@ -238,7 +238,6 @@ jobs:
           echo "Starting kernel build..."
           export PATH="$GITHUB_WORKSPACE/kernel_workspace/kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin:$PATH"
           export PATH="/usr/lib/ccache:$PATH"
-          sudo apt install libelf-dev
           cd kernel_workspace/kernel_platform/common
           git add -A
           git commit -m "auto-commit: remove dirty flag for build $RANDOM" || true
