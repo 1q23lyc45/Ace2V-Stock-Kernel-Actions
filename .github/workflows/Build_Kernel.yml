@@ -164,18 +164,42 @@ jobs:
           #echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
           echo "Downloading and extracting SUSFS..."
           SUSFS_URL="https://gitlab.com/simonpunk/susfs4ksu/-/archive/8a749f02ef00610915d658126ef7e5d892e7fbae/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae.tar"
-          curl -fL --retry 3 --retry-delay 2 "$SUSFS_URL" -o /tmp/susfs4ksu.tar
+          aria2c --allow-overwrite=true --auto-file-renaming=false -d /tmp -o susfs4ksu.tar "$SUSFS_URL"
           tar -xf /tmp/susfs4ksu.tar -C /tmp
           SUSFS_DIR="/tmp/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae"
-          echo "Applying patch 10 (p1)..."
-          cd ./drivers/kernelsu
-          patch -p2 < "$SUSFS_DIR/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
-          cd -
+          # echo "Applying patch 10 (p1)..."
+          # cd ./drivers/kernelsu
+          # patch -p2 < "$SUSFS_DIR/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
+          # cd -
           echo "Copying SUSFS kernel files and applying patch 50 (p1)..."
           cp -rf "$SUSFS_DIR/kernel_patches/fs/"* ./fs/
           cp -rf "$SUSFS_DIR/kernel_patches/include/linux/"* ./include/linux/
           patch -p1 < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/scope_min_manual_hooks_v1.6.patch"
+
+          # Add KSU configuration settings
+          echo "CONFIG_KPM=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_SU=n" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_MANUAL_HOOK=y" >> ./arch/arm64/configs/gki_defconfig
+
+          # Add SUSFS configuration settings
           echo "CONFIG_KSU_SUSFS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_OVERLAYFS=n" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_TRY_UMOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_MAP=n" >> ./arch/arm64/configs/gki_defconfig
+          
 
       - name: "Configure Kernel Options"
         run: |
