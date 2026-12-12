@@ -162,6 +162,15 @@ jobs:
           echo "Configuring SukiSU kernel options..."
           echo "CONFIG_KSU=y" >> ./arch/arm64/configs/gki_defconfig
           #echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "Downloading and applying SUSFS..."
+          SUSFS_URL="https://gitlab.com/simonpunk/susfs4ksu/-/archive/8a749f02ef00610915d658126ef7e5d892e7fbae/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae.tar"
+          curl -fL --retry 3 --retry-delay 2 "$SUSFS_URL" -o /tmp/susfs4ksu.tar
+          tar -xf /tmp/susfs4ksu.tar -C /tmp
+          SUSFS_DIR="/tmp/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae"
+          cp -rf "$SUSFS_DIR/kernel_patches/fs/"* ./fs/
+          cp -rf "$SUSFS_DIR/kernel_patches/include/linux/"* ./include/linux/
+          patch -p1 < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch"
+          echo "CONFIG_KSU_SUSFS=y" >> ./arch/arm64/configs/gki_defconfig
 
       - name: "Configure Kernel Options"
         run: |
