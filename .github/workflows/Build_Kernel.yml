@@ -169,7 +169,7 @@ jobs:
           SUSFS_DIR="/tmp/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae"
           echo "Applying patch 10 (p1)..."
           cd ./drivers/kernelsu
-          patch -p1 < "$SUSFS_DIR/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
+          patch -p2 < "$SUSFS_DIR/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
           cd -
           echo "Copying SUSFS kernel files and applying patch 50 (p1)..."
           cp -rf "$SUSFS_DIR/kernel_patches/fs/"* ./fs/
