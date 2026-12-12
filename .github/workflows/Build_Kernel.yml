@@ -158,7 +158,7 @@ jobs:
         run: |
           echo "Setting up SukiSU..."
           cd kernel_workspace/kernel_platform/common
-          curl -LSs "https://raw.githubusercontent.com/1q23lyc45/SukiSU-Ultra/main/kernel/setup.sh" | bash -s main
+          curl -LSs "https://raw.githubusercontent.com/1q23lyc45/SukiSU-Ultra/main/kernel/setup.sh" | bash -s susfs-main
           echo "Configuring SukiSU kernel options..."
           echo "CONFIG_KSU=y" >> ./arch/arm64/configs/gki_defconfig
           #echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
