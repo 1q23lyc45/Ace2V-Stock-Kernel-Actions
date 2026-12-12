@@ -176,7 +176,7 @@ jobs:
           cp -rf "$SUSFS_DIR/kernel_patches/include/linux/"* ./include/linux/
           patch -p1 < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch"
           echo "Applying scope_min_manual_hooks_v1.6.patch..."
-          patch -p1 < "$GITHUB_WORKSPACE/scope_min_manual_hooks_v1.6.patch"
+          patch -p1 -F 3 < "$GITHUB_WORKSPACE/scope_min_manual_hooks_v1.6.patch"
 
           # Add KSU configuration settings
           echo "CONFIG_KPM=y" >> ./arch/arm64/configs/gki_defconfig
