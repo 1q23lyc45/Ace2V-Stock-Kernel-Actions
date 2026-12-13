@@ -19,8 +19,8 @@ on:
           - 'On'
           - 'Off'
         default: 'Off'
-      ksun:
-        description: "Add KernelSU-Next (v1.1.1)"
+      sukisu:
+        description: "Add SukiSU"
         required: true
         type: choice
         options:
@@ -110,7 +110,6 @@ jobs:
           chmod +x ../clone_kernel.sh
           ../clone_kernel.sh
           rm kernel_platform/common/android/abi_gki_protected_exports_* || echo "No protected exports!"
-          rm -rf kernel_platform/msm-kernel/android/abi_gki_protected_exports_* || echo "No protected exports!"
           echo "Kernel setup complete"
 
       - name: "Merge Oplus Config"
@@ -154,17 +153,55 @@ jobs:
           fi
           echo "All patches applied"
 
-      - name: "Setup KernelSU-Next"
-        if: ${{ github.event.inputs.ksun == 'On' }}
+      - name: "Setup SukiSU-Ultra"
+        if: ${{ github.event.inputs.sukisu == 'On' }}
         run: |
-          echo "Setting up KernelSU-Next v1.1.1..."
+          echo "Setting up SukiSU..."
           cd kernel_workspace/kernel_platform/common
-          curl -LSs "https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/next/kernel/setup.sh" | bash -s v1.1.1
-          echo "Configuring KernelSU-Next kernel options..."
-          echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KPROBE_EVENTS=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_KPROBE_HOOKS=y" >> ./arch/arm64/configs/gki_defconfig
+          curl -LSs "https://raw.githubusercontent.com/1q23lyc45/SukiSU-Ultra/main/kernel/setup.sh" | bash -s susfs-main
+          echo "Configuring SukiSU kernel options..."
           echo "CONFIG_KSU=y" >> ./arch/arm64/configs/gki_defconfig
+          #echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "Downloading and extracting SUSFS..."
+          SUSFS_URL="https://gitlab.com/simonpunk/susfs4ksu/-/archive/8a749f02ef00610915d658126ef7e5d892e7fbae/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae.tar"
+          aria2c --allow-overwrite=true --auto-file-renaming=false -d /tmp -o susfs4ksu.tar "$SUSFS_URL"
+          tar -xf /tmp/susfs4ksu.tar -C /tmp
+          SUSFS_DIR="/tmp/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae"
+          # echo "Applying patch 10 (p1)..."
+          # cd ./drivers/kernelsu
+          # patch -p2 < "$SUSFS_DIR/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
+          # cd -
+          echo "Copying SUSFS kernel files and applying patch 50 (p1)..."
+          cp -rf "$SUSFS_DIR/kernel_patches/fs/"* ./fs/
+          cp -rf "$SUSFS_DIR/kernel_patches/include/linux/"* ./include/linux/
+          patch -p1 < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch" || exit 1
+          # echo "Applying scope_min_manual_hooks_v1.6.patch..."
+          # patch -p1 -F 3 < "$GITHUB_WORKSPACE/scope_min_manual_hooks_v1.6.patch"
+          grep -q "susfs_kernel_sid" drivers/kernelsu/selinux/selinux.c || sed -i '/u32 susfs_ksu_sid = 0;/a u32 susfs_kernel_sid = 0;' drivers/kernelsu/selinux/selinux.c
+
+          # Add KSU configuration settings
+          echo "CONFIG_KPM=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_SU=n" >> ./arch/arm64/configs/gki_defconfig
+          # echo "CONFIG_KSU_MANUAL_HOOK=y" >> ./arch/arm64/configs/gki_defconfig
+
+          # Add SUSFS configuration settings
+          echo "CONFIG_KSU_SUSFS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_OVERLAYFS=n" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_TRY_UMOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "CONFIG_KSU_SUSFS_SUS_MAP=n" >> ./arch/arm64/configs/gki_defconfig
+
 
       - name: "Configure Kernel Options"
         run: |
@@ -238,7 +275,6 @@ jobs:
           echo "Starting kernel build..."
           export PATH="$GITHUB_WORKSPACE/kernel_workspace/kernel_platform/prebuilts-master/clang/host/linux-x86/clang-r416183b/bin:$PATH"
           export PATH="/usr/lib/ccache:$PATH"
-          sudo apt install libelf-dev
           cd kernel_workspace/kernel_platform/common
           git add -A
           git commit -m "auto-commit: remove dirty flag for build $RANDOM" || true
@@ -270,8 +306,8 @@ jobs:
         id: set_name
         run: |
           SUFFIX=""
-          if [ "${{ github.event.inputs.ksun }}" = "On" ]; then
-            SUFFIX="-KSUN"
+          if [ "${{ github.event.inputs.sukisu }}" = "On" ]; then
+            SUFFIX="-SukiSU"
           fi
           echo "ARTIFACT_NAME=Anykernel3_${{ env.FEIL }}${SUFFIX}" >> $GITHUB_OUTPUT
 
