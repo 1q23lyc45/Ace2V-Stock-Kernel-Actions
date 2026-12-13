@@ -177,6 +177,7 @@ jobs:
           patch -p1 < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch" || exit 1
           # echo "Applying scope_min_manual_hooks_v1.6.patch..."
           # patch -p1 -F 3 < "$GITHUB_WORKSPACE/scope_min_manual_hooks_v1.6.patch"
+          grep -q "susfs_kernel_sid" drivers/kernelsu/selinux/selinux.c || sed -i '/u32 susfs_ksu_sid = 0;/a u32 susfs_kernel_sid = 0;' drivers/kernelsu/selinux/selinux.c
 
           # Add KSU configuration settings
           echo "CONFIG_KPM=y" >> ./arch/arm64/configs/gki_defconfig
