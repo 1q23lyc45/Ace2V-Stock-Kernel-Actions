@@ -37,7 +37,7 @@ After downloading the AnyKernel3 zip archive, you can flash it using either of t
 - **BBR Congestion Control**
 - **Extended TMPFS Support**
 - **IPSet Enhancements**
-- **[SukiSU-Ultra](https://github.com/1q23lyc45/SukiSU-Ultra) & SuSFS Support**
+- **[FinaSU](https://github.com/LyraVoid/FinaSU) Support**
 
 ---
 
@@ -57,12 +57,10 @@ After downloading the AnyKernel3 zip archive, you can flash it using either of t
 - **IPSet Enhancements** (Optional, enabled via workflow inputs):
   - Enables the core kernel IPSet framework, common Hash and Bitmap set types (such as IP, port, MAC, and network ranges), Netfilter match and target actions (such as `CONFIG_NETFILTER_XT_SET`), as well as IPv6 NAT and TTL/HL adjustment support. Designed to support complex firewall rules, split-tunneling proxies, and network policy routing optimizations.
 
-### 3. Root & SukiSU-Ultra + SuSFS Management
+### 3. Root & FinaSU
 
-- **SukiSU-Ultra Integration** (Optional, disabled by default; enabled via workflow inputs):
-  - Integrates **SukiSU-Ultra** directly into the kernel on demand to provide kernel-level root access management without modifying the system partition. Disabled by default to keep stock builds clean.
-- **SuSFS Integration** (Optional, enabled via workflow inputs):
-  - Integrates **SuSFS** kernel-side filesystem and hiding capabilities to help conceal root/mount traces and reduce detection surface alongside compatible userspace tools/modules.
-- **Manager & Module Compatibility Note**: Please use **[SukiSU Manager v4.0.0](https://github.com/1q23lyc45/SukiSU-Ultra/releases)** along with compatible **SuSFS** userspace/module components matching the integrated kernel patch version. Mismatched versions may cause root management or hiding features to fail or misbehave.
+- **FinaSU Integration** (Optional, disabled by default; enabled via workflow inputs):
+  - Integrates **FinaSU** directly into the kernel on demand to provide kernel-level root access management without modifying the system partition. Disabled by default to keep stock builds clean.
+- **Manager & Module Compatibility Note**: Please use **[FinaSU Manager](https://github.com/LyraVoid/FinaSU/releases)**. Mismatched versions may cause root management to fail or misbehave.
 
 ---

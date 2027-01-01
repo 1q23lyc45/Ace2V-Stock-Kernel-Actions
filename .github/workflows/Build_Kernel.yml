@@ -19,8 +19,8 @@ on:
           - 'On'
           - 'Off'
         default: 'Off'
-      sukisu:
-        description: "Add SukiSU"
+      finasu:
+        description: "Add finasu"
         required: true
         type: choice
         options:
@@ -33,7 +33,7 @@ jobs:
     name: build
     runs-on: ubuntu-24.04
     env:
-      FEIL: 'oneplus_ace2v_v'
+      AK3_PRODUCT: 'oneplus_ace2v_v'
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
       CCACHE_NOHASHDIR: "true"
       CCACHE_HARDLINK: "true"
@@ -55,16 +55,15 @@ jobs:
 
       - name: "Setup Cache Env"
         run: |
-          echo "Setting up device-isolated cache directory..."
-          echo "CCACHE_DIR=$HOME/.ccache_${{ env.FEIL }}_Kernel" >> $GITHUB_ENV
-          mkdir -p "$HOME/.ccache_${{ env.FEIL }}_Kernel"
-          echo "Cache directory set to: $HOME/.ccache_${{ env.FEIL }}_Kernel"
+          echo "Setting up cache directory..."
+          echo "CCACHE_DIR=$HOME/.ccache_Kernel" >> $GITHUB_ENV
+          mkdir -p "$HOME/.ccache_Kernel"
+          echo "Cache directory set to: $HOME/.ccache_Kernel"
 
-      - name: "Configure Git"
+      - name: "Update Apt Packages"
         run: |
-          echo "Configuring Git user info..."
-          git config --global user.name "root"
-          git config --global user.email "root@localhost"
+          echo "Updating apt packages..."
+          git config --global user.name "root";git config --global user.email "root@localhost"
           sudo apt update
 
       - name: "Cache & Install Dependencies"
@@ -77,9 +76,8 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ github.ref }}-${{ env.FEIL }}-Kernel
+          key: ccache-${{ runner.os }}-${{ github.ref }}-Kernel
           restore-keys: |
-            ccache-${{ runner.os }}-${{ env.FEIL }}-Kernel
             ccache-${{ runner.os }}-Kernel
 
       - name: "Initialize ccache"
@@ -153,54 +151,23 @@ jobs:
           fi
           echo "All patches applied"
 
-      - name: "Setup SukiSU-Ultra"
-        if: ${{ github.event.inputs.sukisu == 'On' }}
+      - name: "Setup FinaSU"
+        if: ${{ github.event.inputs.finasu == 'On' }}
         run: |
-          echo "Setting up SukiSU..."
+          echo "Setting up FinaSU..."
           cd kernel_workspace/kernel_platform/common
-          curl -LSs "https://raw.githubusercontent.com/1q23lyc45/SukiSU-Ultra/main/kernel/setup.sh" | bash -s susfs-main
-          echo "Configuring SukiSU kernel options..."
+          curl -LSs "https://raw.githubusercontent.com/LyraVoid/FinaSU/refs/heads/master/kernel/setup.sh" | bash -s master
+          echo "Configuring FinaSU kernel options..."
           echo "CONFIG_KSU=y" >> ./arch/arm64/configs/gki_defconfig
-          #echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "Downloading and extracting SUSFS..."
-          SUSFS_URL="https://gitlab.com/simonpunk/susfs4ksu/-/archive/8a749f02ef00610915d658126ef7e5d892e7fbae/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae.tar"
-          aria2c --allow-overwrite=true --auto-file-renaming=false -d /tmp -o susfs4ksu.tar "$SUSFS_URL"
-          tar -xf /tmp/susfs4ksu.tar -C /tmp
-          SUSFS_DIR="/tmp/susfs4ksu-8a749f02ef00610915d658126ef7e5d892e7fbae"
-          # echo "Applying patch 10 (p1)..."
-          # cd ./drivers/kernelsu
-          # patch -p2 < "$SUSFS_DIR/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
-          # cd -
-          echo "Copying SUSFS kernel files and applying patch 50 (p1)..."
-          cp -rf "$SUSFS_DIR/kernel_patches/fs/"* ./fs/
-          cp -rf "$SUSFS_DIR/kernel_patches/include/linux/"* ./include/linux/
-          patch -p1 < "$SUSFS_DIR/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch" || exit 1
-          # echo "Applying scope_min_manual_hooks_v1.6.patch..."
-          # patch -p1 -F 3 < "$GITHUB_WORKSPACE/scope_min_manual_hooks_v1.6.patch"
-          grep -q "susfs_kernel_sid" drivers/kernelsu/selinux/selinux.c || sed -i '/u32 susfs_ksu_sid = 0;/a u32 susfs_kernel_sid = 0;' drivers/kernelsu/selinux/selinux.c
+          echo "CONFIG_KPROBES=y" >> ./arch/arm64/configs/gki_defconfig
 
-          # Add KSU configuration settings
-          echo "CONFIG_KPM=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SUS_SU=n" >> ./arch/arm64/configs/gki_defconfig
-          # echo "CONFIG_KSU_MANUAL_HOOK=y" >> ./arch/arm64/configs/gki_defconfig
+          echo "Replacing wrong signature constants..."
+          find ./FinaSU/kernel -type f -exec sed -i 's/0x033b/0x02cc/g' {} +
+          find ./FinaSU/kernel -type f -exec sed -i 's/c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6/2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458/gi' {} +
+          git -C ./FinaSU add -A
+          git -C ./FinaSU commit -m "$RANDOM" || true
+          echo "CONFIG_HEADERS_INSTALL=y" >> ./arch/arm64/configs/gki_defconfig
 
-          # Add SUSFS configuration settings
-          echo "CONFIG_KSU_SUSFS=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_HAS_MAGIC_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SUS_PATH=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SUS_OVERLAYFS=n" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_TRY_UMOUNT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y" >> ./arch/arm64/configs/gki_defconfig
-          echo "CONFIG_KSU_SUSFS_SUS_MAP=n" >> ./arch/arm64/configs/gki_defconfig
 
 
       - name: "Configure Kernel Options"
@@ -226,6 +193,7 @@ jobs:
           sed -i '/CONFIG_SECURITY_SELINUX_DEVELOP/d'  ./arch/arm64/configs/gki_defconfig
           echo "CONFIG_SECURITY_SELINUX_DEVELOP=n" >>  ./arch/arm64/configs/gki_defconfig
           echo "CONFIG_SECURITY_DMESG_RESTRICT=y" >>  ./arch/arm64/configs/gki_defconfig
+
           if [ "${{ github.event.inputs.ipset }}" == "On" ]; then
             echo "Adding IPSet enhancements and related kernel configs..."
             echo "CONFIG_IP_SET=y" >>  ./arch/arm64/configs/gki_defconfig
@@ -264,8 +232,6 @@ jobs:
           sed -i 's/^CONFIG_LTO_CLANG_FULL=y/CONFIG_LTO_CLANG_THIN=y/' "$DEFCONFIG"
           sed -i 's/^CONFIG_LTO_CLANG_NONE=y/CONFIG_LTO_CLANG_THIN=y/' "$DEFCONFIG"
           grep -q '^CONFIG_LTO_CLANG_THIN=y' "$DEFCONFIG" || echo 'CONFIG_LTO_CLANG_THIN=y' >> "$DEFCONFIG"
-          # Skip unnecessary installation of uapi standard headers to usr/include to save build time
-          echo "CONFIG_HEADERS_INSTALL=n" >>  ./arch/arm64/configs/gki_defconfig
           echo "Remove check_defconfig"
           sed -i 's/check_defconfig//' ./build.config.gki
           echo "Kernel config updated"
@@ -278,7 +244,7 @@ jobs:
           cd kernel_workspace/kernel_platform/common
           git add -A
           git commit -m "auto-commit: remove dirty flag for build $RANDOM" || true
-          make -j$(nproc --all) LLVM_IAS=1 LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out gki_defconfig Image
+          make -j$(nproc --all) LLVM_IAS=1 LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC="ccache clang" RUSTC=../../prebuilts/rust/linux-x86/1.73.0b/bin/rustc PAHOLE=../../prebuilts/kernel-build-tools/linux-x86/bin/pahole LD=ld.lld HOSTLD=ld.lld O=out KCFLAGS="-O3" gki_defconfig Image
 
           ccache -s
           echo "Kernel build complete"
@@ -306,10 +272,10 @@ jobs:
         id: set_name
         run: |
           SUFFIX=""
-          if [ "${{ github.event.inputs.sukisu }}" = "On" ]; then
-            SUFFIX="-SukiSU"
+          if [ "${{ github.event.inputs.finasu }}" = "On" ]; then
+            SUFFIX="-FinaSU"
           fi
-          echo "ARTIFACT_NAME=Anykernel3_${{ env.FEIL }}${SUFFIX}" >> $GITHUB_OUTPUT
+          echo "ARTIFACT_NAME=Anykernel3_${{ env.AK3_PRODUCT }}${SUFFIX}" >> $GITHUB_OUTPUT
 
       - name: "Upload AnyKernel3"
         uses: actions/upload-artifact@v7
